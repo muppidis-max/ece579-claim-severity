@@ -1,6 +1,6 @@
 # ECE 579 Term Project — Pipeline Progress Log
 
-Running log of what's been built in `src/pipeline.py` and the results at each stage. Append new sections as we go.
+Running log of what's been built and the results at each stage. Append new sections as we go.
 
 ---
 
@@ -27,7 +27,7 @@ Running log of what's been built in `src/pipeline.py` and the results at each st
 
 ## Part 2 — Cross-validation + hyperparameter tuning (added later)
 
-**What was added:**
+**What we added:**
 - `cv_evaluate()` helper: 5-fold `KFold` cross-validation on the training set, reporting mean ± std RMSE/MAE for any model (instead of a single validation score).
 - Ran all three original models through 5-fold CV.
 - Hyperparameter search for **Ridge**: grid search over `alpha ∈ {0.01, 0.1, 1.0, 10.0, 50.0, 100.0, 500.0}`, selected on CV RMSE.
@@ -56,7 +56,7 @@ Running log of what's been built in `src/pipeline.py` and the results at each st
 
 ## Part 3 — Claim-size segment breakdown
 
-**What was added:** `segment_evaluate()` — uses `cross_val_predict` (5-fold, same seed) to get an out-of-fold prediction for every training row with no leakage, splits `y_train` into tertiles (low/medium/high severity, ~33rd/66th percentile cutoffs), and reports RMSE/MAE per bucket for Ridge (tuned) and XGBoost (tuned).
+**What we added:** `segment_evaluate()` — uses `cross_val_predict` (5-fold, same seed) to get an out-of-fold prediction for every training row with no leakage, splits `y_train` into tertiles (low/medium/high severity, ~33rd/66th percentile cutoffs), and reports RMSE/MAE per bucket for Ridge (tuned) and XGBoost (tuned).
 
 **Results:**
 
@@ -76,7 +76,7 @@ This echoes Terefe & Aga (2026) from our own D2 literature review, who found tha
 
 ## Part 4 — Error analysis on worst-predicted claims
 
-**What was added:** out-of-fold predictions for tuned XGBoost via `cross_val_predict`; sorted by absolute error to inspect the 20 worst-predicted claims; added signed error (`y_true − y_pred`) to check for systematic bias, not just magnitude.
+**What we added:** out-of-fold predictions for tuned XGBoost via `cross_val_predict`; sorted by absolute error to inspect the 20 worst-predicted claims; added signed error (`y_true − y_pred`) to check for systematic bias, not just magnitude.
 
 **Results:** mean signed error across all 131,822 training rows is 1.90 — essentially zero, unbiased on average. But of the 20 worst-predicted claims, **17 were under-predictions** (model guessed too low). The 3 over-predictions in the worst 20 were all on small true claims ($871, $1,558, $4,313) where the model predicted $27K–$51K — a smaller "false alarm" failure mode in the opposite direction.
 
@@ -88,7 +88,7 @@ This echoes Terefe & Aga (2026) from our own D2 literature review, who found tha
 
 ## Part 5 — requirements.txt, README, and final test-set evaluation
 
-**What was added:**
+**What we added:**
 - `requirements.txt` via `pip freeze` — pinned versions for every dependency.
 - `README.md` — setup instructions, how to run the pipeline, expected runtime (~10–12 min, dominated by the XGBoost search), and what the script does.
 - `final_test_evaluate()` — fits each finalized model (mean predictor, tuned Ridge, tuned XGBoost) on `X_train` and predicts on `X_test`, touched exactly once, after every tuning/selection decision was already locked in via CV on the training set.
@@ -109,7 +109,7 @@ This echoes Terefe & Aga (2026) from our own D2 literature review, who found tha
 
 ## Part 6 — Decision tree comparison (per D2 Section 8 commitment)
 
-**What was added:** grid search over `max_depth ∈ {5, 10, 15}` for a `DecisionTreeRegressor`, selected on 5-fold CV RMSE (same `GridSearchCV`/`KFold` pattern as Ridge). Confirmed the winner with the full `cv_evaluate`, ran it through the per-segment breakdown, and included it in the final test-set evaluation — given the same treatment as Ridge and XGBoost throughout.
+**What we added:** grid search over `max_depth ∈ {5, 10, 15}` for a `DecisionTreeRegressor`, selected on 5-fold CV RMSE (same `GridSearchCV`/`KFold` pattern as Ridge). Confirmed the winner with the full `cv_evaluate`, ran it through the per-segment breakdown, and included it in the final test-set evaluation — given the same treatment as Ridge and XGBoost throughout.
 
 **Results — 5-fold CV:**
 
@@ -143,4 +143,53 @@ This echoes Terefe & Aga (2026) from our own D2 literature review, who found tha
 
 ---
 
+## Part 7 — Joshua's reproducibility check of `pipeline.py` (Nov 21)
 
+Joshua ran `python src/pipeline.py` independently and sent the output for comparison. Every number in his run matches Parts 1–6 above exactly or within expected run-to-run noise:
+
+- CV results (Trivial/Ridge/XGBoost untuned/XGBoost tuned): match Part 2 to two decimal places.
+- Decision Tree (best depth=10): CV RMSE 2212.29 ± 28.27 — matches Part 6 exactly.
+- Worst-20-claims error analysis: 17/20 under-predictions, mean signed error 1.90 across all rows — matches Part 4 exactly.
+- Final test-set Decision Tree RMSE: **2150.19** — confirms this is the correct figure (this is the number that had a copy-paste typo, "150.19", in an earlier D4 draft; Joshua's independent run is good evidence for which digit was dropped).
+- Total runtime 10.2 min — consistent with `pipeline.py`'s documented ~10–12 min.
+
+**Rubric lines this covers:** Reproducibility and code (4 pts) — independent run by a second team member on a second machine, matching to the reported precision.
+
+---
+
+## Part 8 — Switch to `pipeline_v2.py` (Asem's rewrite) as the canonical script
+
+**Everything above (Parts 1–6) is `pipeline.py` — Satish's original script.** As of this entry, `pipeline_v2.py` (Asem's rewrite) is the script whose numbers are reported in the D4 final report and the final presentation. The two scripts differ in three ways that matter for reading old vs. new numbers side by side:
+
+- **Claim-size buckets:** `pipeline.py` used tertiles (low/medium/high, ~33rd/66th percentile). `pipeline_v2.py` uses bottom 50% / 50–90% / top 10%, chosen to isolate the expensive tail rather than split evenly.
+- **Sign convention:** `pipeline.py` reported signed error as `y_true − y_pred`. `pipeline_v2.py` reports it as `prediction − actual` (so negative = under-prediction) — the opposite sign. Don't mix numbers from the two scripts without flipping the sign.
+- **Hyperparameter grids:** `pipeline_v2.py`'s grids are larger throughout (Decision Tree: `max_depth ∈ {10,15,20,30} × min_samples_leaf ∈ {50,100,200,400}`, 16 points, vs. `pipeline.py`'s depth-only `{5,10,15}`; XGBoost: 30 sampled configs over 6 hyperparameters incl. `n_estimators` up to 2000, vs. the original 20-config, 4-hyperparameter search). The XGBoost search also moved from 5-fold to **3-fold CV during the search itself** (confirmed on the full 5-fold afterward) specifically to bring runtime back inside the syllabus's ~30-minute guideline.
+
+**Final numbers now in the D4 report (5-fold CV / held-out test, `pipeline_v2.py`):**
+
+| Model | CV RMSE | Test RMSE | CV MAE | Test MAE |
+|---|---|---|---|---|
+| Trivial reference | 2913.4 ± 25.0 | 2871.7 | 1966.6 ± 8.7 | 1954.1 |
+| Ridge (tuned, α=1) | 2033.1 ± 23.1 | 2042.0 | 1301.8 ± 6.0 | 1293.0 |
+| Decision Tree (tuned, depth=20, min_leaf=100) | 2133.2 ± 34.9 | 2104.2 | 1329.3 ± 5.8 | 1312.0 |
+| **XGBoost (tuned)** | **1883.5 ± 15.5** | **1895.4** | **1185.4 ± 4.8** | **1180.3** |
+
+XGBoost's best config: `n_estimators=2000, learning_rate=0.01, max_depth=6, subsample=0.7, colsample_bytree=0.5, min_child_weight=1` (3-fold search RMSE 1886.8). `n_estimators` and `learning_rate` sit at the edge of their search ranges, but an earlier search whose best model used only 1,000 trees at `learning_rate=0.03` reached the same 5-fold RMSE (1883) — a plateau, not an unexplored edge, so this isn't flagged as a methodology gap in the report.
+
+Fold-by-fold, XGBoost beat tuned Ridge on 5/5 folds; per-fold RMSE gaps: 132.2, 140.6, 162.6, 113.4, 199.0 (mean 149.6 ± 29.3) — even the smallest gap is several times either model's fold-to-fold std.
+
+**Per-segment results (bottom50 / 50–90% / top10%, out-of-fold CV predictions, signed error = prediction − actual):**
+
+| Bucket (true loss) | n | Ridge RMSE/MAE/signed | Decision Tree RMSE/MAE/signed | XGBoost RMSE/MAE/signed |
+|---|---|---|---|---|
+| bottom 50% ($1–$2,114) | 65,911 | 1295 / 941 / +692 | 1291 / 908 / +823 | 1157 / 806 / +708 |
+| 50–90% ($2,114–$6,400) | 52,728 | 1554 / 1199 / −83 | 1645 / 1245 / −222 | 1506 / 1135 / −205 |
+| top 10% ($6,400–$121,012) | 13,183 | 4826 / 3518 / −3125 | 5134 / 3774 / −3244 | 4441 / 3282 / −2736 |
+
+XGBoost beats Ridge in every bucket (10.7%/14.3% RMSE/MAE on bottom 50%, 3.1%/5.3% on 50–90%, 8.0%/6.7% on top 10%), but every model over-predicts small claims and under-predicts large ones — the shared bias the Discussion section leads with.
+
+**Error analysis:** mean signed error of tuned XGBoost across all 131,822 training rows: −1.8 (essentially unbiased on average). Of the 20 worst-predicted claims, 18 are under-predictions, all in the top-10% bucket — including the largest claim in the data ($121,012, predicted $46,010). These 20 claims account for only 0.5% of total absolute error, so the under-prediction is a systematic bias across the full top-10% bucket (mean signed error −2736), not a few outliers. Same pattern holds on the test split's top-10% claims: XGBoost −2711 vs. Ridge −3086.
+
+**Runtime:** full pipeline (incl. one-time test evaluation) ≈ 52 minutes — XGBoost search 25.0 min, Decision Tree grid 6.3 min, Ridge grid 4.0 min, remainder is 5-fold re-scoring + per-segment out-of-fold predictions + test evaluation. Within the syllabus's ~2-hour total compute-budget guideline.
+
+**Rubric lines this covers:** supersedes Parts 1–6's numbers for all report/presentation purposes; documents the compute-budget fix (3-fold search, explained edge-of-range result) that the earlier 46.3-minute `pipeline_v2.py` run had flagged as a concern. Note: Part 7's reproducibility check predates this switch and only covers `pipeline.py`; if the team wants a second independent confirmation of the numbers actually reported here, that would mean rerunning `pipeline_v2.py`.
